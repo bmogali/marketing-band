@@ -1,0 +1,31 @@
+# band.ai agent credentials (cloud mode only).
+#
+# Copy to agent_config.yaml and fill in the agent_id / api_key you get after
+# registering each agent in the band.ai console (https://app.band.ai).
+# This file is read by band.config.load_agent_config(agent_key).
+#
+# The agent keys below MUST match the AgentSpec.key values defined in
+# src/marketing_band/agents/registry.py.
+
+agents:
+  strategist:
+    agent_id: "REPLACE_WITH_AGENT_UUID"
+    api_key: "REPLACE_WITH_API_KEY"
+  copywriter:
+    agent_id: "REPLACE_WITH_AGENT_UUID"
+    api_key: "REPLACE_WITH_API_KEY"
+  brand_guardian:
+    agent_id: "REPLACE_WITH_AGENT_UUID"
+    api_key: "REPLACE_WITH_API_KEY"
+  legal_counsel:
+    agent_id: "REPLACE_WITH_AGENT_UUID"
+    api_key: "REPLACE_WITH_API_KEY"
+  claims_auditor:
+    agent_id: "REPLACE_WITH_AGENT_UUID"
+    api_key: "REPLACE_WITH_API_KEY"
+  channel_publisher:
+    agent_id: "REPLACE_WITH_AGENT_UUID"
+    api_key: "REPLACE_WITH_API_KEY"
+  campaign_manager:
+    agent_id: "REPLACE_WITH_AGENT_UUID"
+    api_key: "REPLACE_WITH_API_KEY"

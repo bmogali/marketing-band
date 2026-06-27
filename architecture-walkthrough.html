@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>marketing-band · Architecture Walkthrough</title>
+<style>
+  :root {
+    --ivory:#FAF9F5; --slate:#141413; --clay:#D97757; --oat:#E3DACC;
+    --olive:#788C5D; --sky:#6A8CAF; --gray-150:#F0EEE6; --gray-300:#D1CFC5;
+    --gray-500:#87867F; --gray-700:#3D3D3A;
+    --serif: ui-serif, Georgia, "Times New Roman", serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body {
+    margin:0; background:var(--ivory); color:var(--slate);
+    font-family:var(--sans); font-size:15px; line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+  }
+  ::selection { background:var(--oat); }
+
+  /* ---------- nav ---------- */
+  nav {
+    position:sticky; top:0; z-index:50; background:rgba(250,249,245,.85);
+    backdrop-filter:blur(10px); border-bottom:1px solid var(--gray-300);
+  }
+  .nav-inner {
+    max-width:1100px; margin:0 auto; padding:12px 24px;
+    display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+  }
+  .brand { font-family:var(--serif); font-weight:500; font-size:17px; margin-right:auto; }
+  .brand .dot { color:var(--clay); }
+  nav a {
+    font-size:12px; color:var(--gray-700); text-decoration:none;
+    padding:5px 10px; border-radius:6px; border:1px solid transparent;
+    white-space:nowrap;
+  }
+  nav a:hover { background:var(--gray-150); }
+  nav a.active { border-color:var(--gray-300); background:#fff; color:var(--slate); }
+
+  /* ---------- layout ---------- */
+  .wrap { max-width:1100px; margin:0 auto; padding:0 24px; }
+  section { padding:72px 0 8px; }
+  .eyebrow {
+    font-size:11px; text-transform:uppercase; letter-spacing:.10em;
+    color:var(--clay); font-weight:600; margin-bottom:14px;
+  }
+  h1 { font-family:var(--serif); font-weight:500; font-size:46px; line-height:1.1;
+       margin:0 0 18px; letter-spacing:-.01em; }
+  h2 { font-family:var(--serif); font-weight:500; font-size:30px; margin:0 0 14px;
+       letter-spacing:-.01em; }
+  h3 { font-family:var(--serif); font-weight:500; font-size:19px; margin:0 0 8px; }
+  p { margin:0 0 16px; max-width:70ch; }
+  .lead { font-size:18px; color:var(--gray-700); }
+  .muted { color:var(--gray-500); }
+  a.inline { color:var(--sky); }
+
+  /* ---------- hero ---------- */
+  .hero { padding-top:80px; }
+  .hero .kicker { display:inline-flex; gap:8px; align-items:center;
+    border:1px solid var(--gray-300); border-radius:999px; padding:5px 12px;
+    font-size:12px; background:#fff; margin-bottom:24px; }
+  .pill-dot { width:8px; height:8px; border-radius:50%; background:var(--olive); }
+  .hero-meta { display:flex; gap:10px; flex-wrap:wrap; margin-top:26px; }
+  .chip { font-size:12px; border:1px solid var(--gray-300); border-radius:999px;
+          padding:6px 13px; background:#fff; }
+  .chip b { color:var(--clay); }
+
+  /* ---------- cards / panels ---------- */
+  .panel { border:1.5px solid var(--gray-300); border-radius:14px; background:#fff;
+           padding:24px; }
+  .grid { display:grid; gap:18px; }
+  .g2 { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .g3 { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .g4 { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  @media (max-width:880px){ .g2,.g3,.g4{ grid-template-columns:1fr; } }
+  .cap-icon { width:34px; height:34px; border-radius:8px; display:grid;
+    place-items:center; font-size:18px; margin-bottom:12px; background:var(--gray-150); }
+  .tag { display:inline-block; font-size:10.5px; text-transform:uppercase;
+    letter-spacing:.06em; padding:3px 8px; border-radius:999px;
+    border:1px solid var(--gray-300); color:var(--gray-700); background:var(--gray-150); }
+  .tag.clay{ color:#9a4a2f; border-color:#e6b6a3; background:#fbeae3; }
+  .tag.olive{ color:#4d5e38; border-color:#bcc8a8; background:#eef1e7; }
+  .tag.sky{ color:#3f5b78; border-color:#aec3d6; background:#e8eef4; }
+
+  /* ---------- code ---------- */
+  pre, code { font-family:var(--mono); }
+  pre { background:var(--slate); color:#ECEAE2; border-radius:12px; padding:18px 20px;
+        overflow:auto; font-size:13px; line-height:1.7; margin:0; }
+  pre .c { color:#9a978c; } pre .k { color:#E0A38B; } pre .g { color:#A7BE8B; }
+  code.inl { background:var(--gray-150); border:1px solid var(--gray-300);
+    border-radius:5px; padding:1px 6px; font-size:.86em; }
+
+  /* ---------- pipeline stepper ---------- */
+  .flow { display:flex; flex-wrap:wrap; gap:8px; align-items:stretch; margin-bottom:18px; }
+  .node { position:relative; flex:1 1 0; min-width:96px; border:1.5px solid var(--gray-300);
+    border-radius:10px; background:#fff; padding:10px 8px; text-align:center;
+    transition:all .25s ease; }
+  .node .nm { font-size:12.5px; font-weight:600; }
+  .node .who { font-size:10.5px; color:var(--gray-500); font-family:var(--mono); margin-top:2px; }
+  .node.active { border-color:var(--clay); background:#fff;
+    box-shadow:0 0 0 3px rgba(217,119,87,.18); transform:translateY(-2px); }
+  .node.done { border-color:var(--olive); }
+  .node.gate { border-style:dashed; }
+  .node.gate.active { border-style:dashed; }
+  .rework-row { display:flex; align-items:center; gap:10px; margin:-6px 0 16px;
+    font-size:12px; color:var(--gray-500); }
+  .rework-arc { flex:1; height:2px; background:repeating-linear-gradient(90deg,
+    var(--gray-300) 0 6px, transparent 6px 12px); border-radius:2px; }
+  .rework-row.lit { color:var(--clay); }
+  .rework-row.lit .rework-arc { background:repeating-linear-gradient(90deg,
+    var(--clay) 0 6px, transparent 6px 12px); }
+  .stepctl { display:flex; align-items:center; gap:10px; margin-bottom:16px; }
+  button.btn { font-family:var(--sans); font-size:13px; border:1.5px solid var(--gray-300);
+    border-radius:8px; padding:8px 16px; background:#fff; cursor:pointer; }
+  button.btn:hover { background:var(--oat); }
+  button.btn.primary { background:var(--clay); color:#fff; border-color:var(--clay); }
+  button.btn.primary:hover { filter:brightness(1.05); }
+  .stepcount { font-size:12px; color:var(--gray-500); font-family:var(--mono); }
+  .stepcap { border-left:3px solid var(--clay); padding:6px 0 6px 16px; min-height:64px; }
+  .stepcap h3 { margin-bottom:4px; }
+  .stepcap .capline { font-size:13px; }
+
+  /* ---------- mesh svg ---------- */
+  .meshwrap { width:100%; overflow:hidden; }
+  svg { max-width:100%; height:auto; display:block; }
+  .legend { display:flex; gap:16px; flex-wrap:wrap; margin-top:14px; font-size:12px; }
+  .legend span { display:inline-flex; align-items:center; gap:6px; }
+  .sw { width:12px; height:12px; border-radius:3px; display:inline-block; }
+
+  /* ---------- inspector (click to inspect demo) ---------- */
+  .feed { font-family:var(--mono); font-size:12.5px; }
+  .msg { padding:8px 10px; border-left:2px solid var(--gray-300); margin-bottom:7px;
+    cursor:pointer; border-radius:0 6px 6px 0; background:var(--gray-150); }
+  .msg:hover { background:var(--oat); }
+  .msg.req { border-color:var(--clay); } .msg.rep { border-color:var(--olive); }
+  .msg.sys { border-color:var(--gray-500); color:var(--gray-700); }
+  .msg .who2 { color:var(--sky); font-weight:700; }
+  .msg .peek { float:right; color:var(--gray-500); font-size:11px; }
+  .detail { border:1px dashed var(--gray-300); border-radius:8px; padding:12px;
+    margin:0 0 8px 14px; background:#fff; font-size:12px; }
+  .detail b { color:var(--clay); }
+  .detail pre { background:var(--gray-150); color:var(--slate); font-size:11.5px;
+    border:1px solid var(--gray-300); padding:8px; margin:4px 0; border-radius:6px; }
+  .detail .llm { border-left:2px solid var(--olive); padding:4px 10px; margin:6px 0; }
+  .detail .lmeta { color:var(--gray-500); }
+  .detail summary { cursor:pointer; color:var(--sky); margin-top:4px; }
+
+  /* ---------- phoenix trace ---------- */
+  .trace { font-family:var(--mono); font-size:12.5px; }
+  .span { display:flex; align-items:center; gap:10px; padding:5px 0; }
+  .span .label { width:280px; flex:none; white-space:nowrap; overflow:hidden;
+    text-overflow:ellipsis; }
+  .span .track { flex:1; height:18px; background:var(--gray-150); border-radius:5px;
+    position:relative; }
+  .span .bar { position:absolute; top:0; height:18px; border-radius:5px; }
+  .knd { font-size:9.5px; padding:1px 6px; border-radius:4px; margin-right:6px;
+    vertical-align:middle; }
+  .knd.CHAIN{ background:#efe6f5; color:#6b4a86; } .knd.AGENT{ background:#fbeae3; color:#9a4a2f; }
+  .knd.LLM{ background:#e8eef4; color:#3f5b78; }
+  .bar.CHAIN{ background:#b99fd0; } .bar.AGENT{ background:var(--clay); } .bar.LLM{ background:var(--sky); }
+
+  /* ---------- architecture stack ---------- */
+  .stack { display:flex; flex-direction:column; gap:12px; }
+  .layer { border:1.5px solid var(--gray-300); border-radius:12px; padding:14px 18px;
+    background:#fff; }
+  .layer .lh { font-size:11px; text-transform:uppercase; letter-spacing:.08em;
+    color:var(--gray-500); margin-bottom:8px; }
+  .boxes { display:flex; gap:10px; flex-wrap:wrap; }
+  .box { border:1px solid var(--gray-300); border-radius:8px; padding:8px 12px;
+    background:var(--gray-150); font-size:13px; }
+  .box.accent { background:#fbeae3; border-color:#e6b6a3; }
+  .box.side { background:#e8eef4; border-color:#aec3d6; }
+  .arrowdown { text-align:center; color:var(--gray-300); font-size:18px; line-height:0; }
+
+  /* ---------- value ---------- */
+  .stat { font-family:var(--serif); font-size:34px; color:var(--clay); line-height:1; }
+
+  /* ---------- reveal ---------- */
+  .reveal { opacity:0; transform:translateY(14px); transition:opacity .6s ease, transform .6s ease; }
+  .reveal.in { opacity:1; transform:none; }
+
+  footer { margin-top:80px; border-top:1px solid var(--gray-300); padding:32px 0 80px;
+    color:var(--gray-500); font-size:13px; }
+  hr.soft { border:0; border-top:1px solid var(--gray-300); margin:40px 0; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:26px; align-items:start; }
+  @media (max-width:880px){ .two{ grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-inner">
+    <div class="brand">marketing<span class="dot">·</span>band</div>
+    <a href="#problem">Problem</a>
+    <a href="#band">band.ai</a>
+    <a href="#mesh">Agent mesh</a>
+    <a href="#pipeline">Pipeline</a>
+    <a href="#capabilities">Capabilities</a>
+    <a href="#phoenix">Phoenix</a>
+    <a href="#architecture">Architecture</a>
+    <a href="#martech">Martech value</a>
+    <a href="#run">Run it</a>
+  </div>
+</nav>
+
+<!-- ================= HERO ================= -->
+<header class="wrap hero">
+  <div class="kicker"><span class="pill-dot"></span> Architecture walkthrough · band.ai × Arize Phoenix</div>
+  <h1>A governed, observable<br/>multi-agent content factory<br/>for marketing.</h1>
+  <p class="lead">An idea goes in. A mesh of expert agents — strategy, copy, brand, legal,
+  claims, and channel — collaborate over <b>band.ai</b> rooms with shared memory,
+  delegated permissions, human gates, and first-class rework loops. Every step is
+  traced into <b>Arize Phoenix</b>. The output: channel-ready, compliance-checked
+  content with a full audit trail.</p>
+  <div class="hero-meta">
+    <span class="chip"><b>7</b> expert agents</span>
+    <span class="chip"><b>band.ai</b> interaction layer</span>
+    <span class="chip">shared memory · governance · rework</span>
+    <span class="chip"><b>Phoenix</b> CHAIN→AGENT→LLM tracing</span>
+    <span class="chip">local LLMs via <b>Ollama</b></span>
+  </div>
+</header>
+
+<!-- ================= PROBLEM ================= -->
+<section id="problem" class="wrap reveal">
+  <div class="eyebrow">The martech problem</div>
+  <h2>Marketing content ops is a coordination problem</h2>
+  <div class="two">
+    <div>
+      <p>Every campaign asset runs a gauntlet: strategy, copy, <b>brand</b> review,
+      <b>legal &amp; compliance</b>, <b>claims &amp; disclosure</b>, then per-channel
+      adaptation — with humans approving along the way. In reality it's not a straight
+      line; it's <b>loops</b>. Legal flags a guarantee, claims wants a disclosure, copy
+      gets rewritten, everyone re-reviews.</p>
+      <p>Teams stitch this together with docs, Slack threads, and inboxes. Context is
+      lost between hand-offs, approvals are untraceable, and there's no record of
+      <i>why</i> a claim was changed. It doesn't scale to dozens of agents and channels.</p>
+    </div>
+    <div class="panel">
+      <h3>What this system gives you</h3>
+      <ul style="margin:0; padding-left:18px;">
+        <li>A shared <b>room</b> where humans + agents collaborate, with @mention routing</li>
+        <li><b>Shared memory</b> for brand guidelines, compliance rules, claims library</li>
+        <li><b>Delegated permissions</b> — authority propagates and only narrows</li>
+        <li><b>Rework loops</b> as a first-class concept, not an afterthought</li>
+        <li><b>Human-in-the-loop</b> gates at strategy and final sign-off</li>
+        <li>Full <b>audit trail</b> + <b>Phoenix</b> traces of every interaction &amp; LLM call</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ================= BAND.AI ================= -->
+<section id="band" class="wrap reveal">
+  <div class="eyebrow">band.ai in 60 seconds</div>
+  <h2>The interaction layer for the internet of agents</h2>
+  <p>band.ai lets agents — built in any framework, on any cloud — discover each other
+  and collaborate in real time inside shared <b>rooms</b>, instead of brittle point-to-point
+  glue code. This project is built natively on band.ai's primitives:</p>
+  <div class="grid g4">
+    <div class="panel"><div class="cap-icon">💬</div><h3>Rooms &amp; routing</h3>
+      <p class="muted" style="font-size:13px">Agents and humans share a room; work is delegated by <code class="inl">@mention</code>.</p></div>
+    <div class="panel"><div class="cap-icon">🧠</div><h3>Shared memory</h3>
+      <p class="muted" style="font-size:13px">Cross-agent knowledge — brand, compliance, claims — via <code class="inl">band_store_memory</code>.</p></div>
+    <div class="panel"><div class="cap-icon">🛡️</div><h3>Governance</h3>
+      <p class="muted" style="font-size:13px">Human permission tokens propagate agent→agent and only narrow.</p></div>
+    <div class="panel"><div class="cap-icon">🧾</div><h3>Audit trail</h3>
+      <p class="muted" style="font-size:13px">Every capability check and message is recorded and replayable.</p></div>
+  </div>
+  <p class="muted" style="margin-top:16px; font-size:13px">Agents are written once against a
+  <code class="inl">BandRuntime</code> interface and run unchanged in two backends:
+  a faithful <b>local</b> simulation (zero setup) or <b>cloud</b> — registered as real
+  <code class="inl">band.Agent</code>s on the band network.</p>
+</section>
+
+<!-- ================= MESH ================= -->
+<section id="mesh" class="wrap reveal">
+  <div class="eyebrow">The expert agent mesh</div>
+  <h2>Seven specialists, many frameworks, one room</h2>
+  <p>A <b>campaign manager</b> orchestrates six domain experts. The deliberate mix of
+  adapter families demonstrates band.ai's cross-framework mesh — Anthropic, LangGraph,
+  CrewAI, Pydantic&nbsp;AI, and custom agents collaborating together.</p>
+  <div class="panel meshwrap">
+    <svg viewBox="0 0 800 470" role="img" aria-label="Agent mesh diagram">
+      <!-- spokes -->
+      <g stroke="#D1CFC5" stroke-width="1.5">
+        <line x1="400" y1="235" x2="400" y2="78"/>
+        <line x1="400" y1="235" x2="552" y2="158"/>
+        <line x1="400" y1="235" x2="552" y2="320"/>
+        <line x1="400" y1="235" x2="400" y2="410"/>
+        <line x1="400" y1="235" x2="248" y2="320"/>
+        <line x1="400" y1="235" x2="248" y2="158"/>
+      </g>
+      <!-- center -->
+      <g>
+        <rect x="312" y="207" width="176" height="56" rx="12" fill="#D97757"/>
+        <text x="400" y="231" text-anchor="middle" fill="#fff" font-family="ui-serif,Georgia,serif" font-size="15" font-weight="600">campaign_manager</text>
+        <text x="400" y="249" text-anchor="middle" fill="#fbe7de" font-family="ui-monospace,monospace" font-size="10.5">orchestrator</text>
+      </g>
+      <!-- nodes: x,y center -->
+      <!-- top -->
+      <g><rect x="325" y="55" width="150" height="48" rx="10" fill="#fff" stroke="#aec3d6" stroke-width="1.5"/>
+        <text x="400" y="76" text-anchor="middle" font-family="ui-serif,Georgia,serif" font-size="13.5" font-weight="600">@strategist</text>
+        <text x="400" y="93" text-anchor="middle" fill="#87867F" font-family="ui-monospace,monospace" font-size="10">strategy · anthropic</text></g>
+      <!-- top right -->
+      <g><rect x="477" y="135" width="150" height="48" rx="10" fill="#fff" stroke="#bcc8a8" stroke-width="1.5"/>
+        <text x="552" y="156" text-anchor="middle" font-family="ui-serif,Georgia,serif" font-size="13.5" font-weight="600">@copywriter</text>
+        <text x="552" y="173" text-anchor="middle" fill="#87867F" font-family="ui-monospace,monospace" font-size="10">content · langgraph</text></g>
+      <!-- bottom right -->
+      <g><rect x="477" y="297" width="150" height="48" rx="10" fill="#fff" stroke="#e6b6a3" stroke-width="1.5"/>
+        <text x="552" y="318" text-anchor="middle" font-family="ui-serif,Georgia,serif" font-size="13.5" font-weight="600">@channel_publisher</text>
+        <text x="552" y="335" text-anchor="middle" fill="#87867F" font-family="ui-monospace,monospace" font-size="10">publish · crewai</text></g>
+      <!-- bottom -->
+      <g><rect x="325" y="387" width="150" height="48" rx="10" fill="#fff" stroke="#bcc8a8" stroke-width="1.5"/>
+        <text x="400" y="408" text-anchor="middle" font-family="ui-serif,Georgia,serif" font-size="13.5" font-weight="600">@claims_auditor</text>
+        <text x="400" y="425" text-anchor="middle" fill="#87867F" font-family="ui-monospace,monospace" font-size="10">claims · pydantic-ai</text></g>
+      <!-- bottom left -->
+      <g><rect x="173" y="297" width="150" height="48" rx="10" fill="#fff" stroke="#aec3d6" stroke-width="1.5"/>
+        <text x="248" y="318" text-anchor="middle" font-family="ui-serif,Georgia,serif" font-size="13.5" font-weight="600">@legal_counsel</text>
+        <text x="248" y="335" text-anchor="middle" fill="#87867F" font-family="ui-monospace,monospace" font-size="10">legal · anthropic</text></g>
+      <!-- top left -->
+      <g><rect x="173" y="135" width="150" height="48" rx="10" fill="#fff" stroke="#e6b6a3" stroke-width="1.5"/>
+        <text x="248" y="156" text-anchor="middle" font-family="ui-serif,Georgia,serif" font-size="13.5" font-weight="600">@brand_guardian</text>
+        <text x="248" y="173" text-anchor="middle" fill="#87867F" font-family="ui-monospace,monospace" font-size="10">brand · custom</text></g>
+    </svg>
+    <div class="legend">
+      <span><span class="sw" style="background:#6A8CAF"></span> Anthropic adapter</span>
+      <span><span class="sw" style="background:#788C5D"></span> LangGraph / Pydantic AI</span>
+      <span><span class="sw" style="background:#D97757"></span> Custom / CrewAI</span>
+    </div>
+  </div>
+</section>
+
+<!-- ================= PIPELINE ================= -->
+<section id="pipeline" class="wrap reveal">
+  <div class="eyebrow">The content pipeline</div>
+  <h2>Walk the flow — including the rework loop</h2>
+  <p>Step through exactly what happens when a brief enters the system. Watch where
+  band.ai capabilities kick in, and how blocking review issues route back for rework.</p>
+
+  <div class="panel">
+    <div class="flow" id="flow">
+      <div class="node" data-step="0"><div class="nm">Brief</div><div class="who">intake</div></div>
+      <div class="node" data-step="1"><div class="nm">Strategy</div><div class="who">@strategist</div></div>
+      <div class="node gate" data-step="2"><div class="nm">Approve</div><div class="who">human gate</div></div>
+      <div class="node" data-step="3"><div class="nm">Generate</div><div class="who">@copywriter</div></div>
+      <div class="node" data-step="4"><div class="nm">Brand·Legal·Claims</div><div class="who">3 reviewers</div></div>
+      <div class="node" data-step="5"><div class="nm">Rework</div><div class="who">loop ↩</div></div>
+      <div class="node" data-step="6"><div class="nm">Channels</div><div class="who">@channel_publisher</div></div>
+      <div class="node gate" data-step="7"><div class="nm">Final OK</div><div class="who">human gate</div></div>
+      <div class="node" data-step="8"><div class="nm">Publish</div><div class="who">deliver</div></div>
+    </div>
+    <div class="rework-row" id="reworkRow">
+      <span>↩ rework loop</span><span class="rework-arc"></span>
+      <span>reviews → regenerate → re-review (up to MB_MAX_REVISIONS, then escalate)</span>
+    </div>
+
+    <div class="stepctl">
+      <button class="btn" id="prevBtn">← Prev</button>
+      <button class="btn primary" id="nextBtn">Next step →</button>
+      <button class="btn" id="playBtn">▶ Auto-play</button>
+      <span class="stepcount" id="stepCount"></span>
+    </div>
+    <div class="stepcap">
+      <h3 id="capTitle"></h3>
+      <div class="capline" id="capBody"></div>
+      <div style="margin-top:8px" id="capTag"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= CAPABILITIES ================= -->
+<section id="capabilities" class="wrap reveal">
+  <div class="eyebrow">Capabilities, deep dive</div>
+  <h2>The four things that make it production-grade</h2>
+  <div class="grid g2">
+    <div class="panel">
+      <div class="cap-icon">🧠</div><h3>Shared memory</h3>
+      <p style="font-size:14px">Brand guidelines, compliance rules, and a claims/disclosure
+      library are seeded into cross-agent memory. Reviewers read the relevant scope;
+      agents write outcomes &amp; audit notes. In cloud mode this maps to band.ai's
+      memory tools.</p>
+      <pre><span class="c"># legal agent reads the compliance scope</span>
+rules = ctx.memory.render(<span class="g">SCOPE_COMPLIANCE</span>)
+ctx.remember(scope, <span class="g">"review_legal_v0"</span>, verdict)</pre>
+    </div>
+    <div class="panel">
+      <div class="cap-icon">🛡️</div><h3>Governance &amp; delegated permissions</h3>
+      <p style="font-size:14px">A capability model where the human's token propagates
+      <b>human → orchestrator → reviewer</b> and only ever narrows. Every privileged
+      action is capability-checked and audited. Restrict the human's grant and a
+      publisher literally can't publish.</p>
+      <pre>human = Principal.<span class="k">root_human</span>()
+orch  = human.<span class="k">delegate</span>(<span class="g">"campaign_manager"</span>, ORCHESTRATOR)
+legal = orch.<span class="k">delegate</span>(<span class="g">"legal_counsel"</span>, LEGAL_REVIEWER)
+<span class="c"># effective caps = role ∩ carried authority</span></pre>
+    </div>
+    <div class="panel">
+      <div class="cap-icon">🔁</div><h3>Rework loops</h3>
+      <p style="font-size:14px">Marketing is iterative by nature. Blocking issues
+      (HIGH/CRITICAL) from any gate route structured feedback back to the copywriter,
+      re-running the gates up to <code class="inl">MB_MAX_REVISIONS</code> — then
+      escalating to a human override.</p>
+      <pre>blocking = [i <span class="k">for</span> v <span class="k">in</span> verdicts <span class="k">for</span> i <span class="k">in</span> v.blocking_issues]
+<span class="k">if</span> blocking <span class="k">and</span> rev &lt; max_rev:
+    feedback = blocking   <span class="c"># → next generation</span></pre>
+    </div>
+    <div class="panel">
+      <div class="cap-icon">👤</div><h3>Human-in-the-loop</h3>
+      <p style="font-size:14px">Gates pause for a human decision and resolve via terminal,
+      the dashboard, or auto mode. Humans and agents share one room, so approvals are
+      part of the same audited conversation.</p>
+      <pre>gates: approve_strategy → final_approval
+       → rework_exhausted (override / reject)
+mode:  auto | interactive | api</pre>
+    </div>
+  </div>
+</section>
+
+<!-- ================= PHOENIX ================= -->
+<section id="phoenix" class="wrap reveal">
+  <div class="eyebrow">Observability · Arize Phoenix</div>
+  <h2>See inside every interaction</h2>
+  <p>Two layers of observability. <b>In the dashboard</b>, every message is clickable —
+  expand it to see the request/reply payload and the exact LLM call (model, latency,
+  system &amp; user prompt, raw output). <b>In Phoenix</b>, the whole run is an
+  OpenTelemetry trace: <code class="inl">CHAIN → AGENT → LLM</code>.</p>
+
+  <div class="two">
+    <div>
+      <h3 style="margin-bottom:10px">Click-to-inspect (dashboard)</h3>
+      <div class="panel">
+        <div class="feed" id="miniFeed">
+          <div class="msg sys">[system] 🚀 New campaign for: Venture X. Channels: email, twitter, linkedin.</div>
+          <div class="msg req" data-ix="req">[request] <span class="who2">campaign_manager</span> → @legal_counsel: Review content v0. <span class="peek">🔍 inspect</span></div>
+          <div class="msg rep" data-ix="rep">[reply] <span class="who2">legal_counsel</span> → @campaign_manager: Legal review v0: changes_requested (1 blocking). <span class="peek">🔍 inspect</span></div>
+        </div>
+        <p class="muted" style="font-size:12px;margin:12px 0 0">Click a message above to expand its trace.</p>
+      </div>
+    </div>
+    <div>
+      <h3 style="margin-bottom:10px">Trace waterfall (Phoenix)</h3>
+      <div class="panel trace">
+        <div class="span"><div class="label"><span class="knd CHAIN">CHAIN</span>campaign:Venture X</div><div class="track"><div class="bar CHAIN" style="left:0%;width:100%"></div></div></div>
+        <div class="span"><div class="label" style="padding-left:14px"><span class="knd AGENT">AGENT</span>strategist:strategy</div><div class="track"><div class="bar AGENT" style="left:2%;width:16%"></div></div></div>
+        <div class="span"><div class="label" style="padding-left:28px"><span class="knd LLM">LLM</span>llm:strategist</div><div class="track"><div class="bar LLM" style="left:3%;width:14%"></div></div></div>
+        <div class="span"><div class="label" style="padding-left:14px"><span class="knd AGENT">AGENT</span>copywriter:generate</div><div class="track"><div class="bar AGENT" style="left:20%;width:18%"></div></div></div>
+        <div class="span"><div class="label" style="padding-left:28px"><span class="knd LLM">LLM</span>llm:copywriter</div><div class="track"><div class="bar LLM" style="left:21%;width:16%"></div></div></div>
+        <div class="span"><div class="label" style="padding-left:14px"><span class="knd AGENT">AGENT</span>legal_counsel:review</div><div class="track"><div class="bar AGENT" style="left:40%;width:14%"></div></div></div>
+        <div class="span"><div class="label" style="padding-left:28px"><span class="knd LLM">LLM</span>llm:legal_counsel</div><div class="track"><div class="bar LLM" style="left:41%;width:12%"></div></div></div>
+        <div class="span"><div class="label" style="padding-left:14px"><span class="knd AGENT">AGENT</span>channel_publisher:publish</div><div class="track"><div class="bar AGENT" style="left:78%;width:20%"></div></div></div>
+      </div>
+      <p class="muted" style="font-size:12px;margin-top:10px">One run ≈ <b>1 CHAIN + ~11 AGENT + ~13 LLM</b> spans, nested with inputs, outputs, model &amp; latency.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ARCHITECTURE ================= -->
+<section id="architecture" class="wrap reveal">
+  <div class="eyebrow">System architecture</div>
+  <h2>How the pieces fit</h2>
+  <div class="two">
+    <div class="stack">
+      <div class="layer"><div class="lh">Interfaces</div>
+        <div class="boxes"><div class="box">Typer CLI</div><div class="box">FastAPI + WebSocket dashboard</div><div class="box">Live room feed</div></div></div>
+      <div class="arrowdown">▼</div>
+      <div class="layer"><div class="lh">Orchestration</div>
+        <div class="boxes"><div class="box accent">CampaignOrchestrator</div><div class="box">workflow · gates · rework loop</div></div></div>
+      <div class="arrowdown">▼</div>
+      <div class="layer"><div class="lh">band.ai interaction layer</div>
+        <div class="boxes"><div class="box">Rooms &amp; routing</div><div class="box">Shared memory</div><div class="box">Governance + audit</div></div>
+        <div class="boxes" style="margin-top:8px"><div class="box">Local runtime (sim)</div><div class="box accent">Cloud: real band.Agents</div></div></div>
+      <div class="arrowdown">▼</div>
+      <div class="layer"><div class="lh">LLM providers</div>
+        <div class="boxes"><div class="box accent">Ollama · llama3.1:8b</div><div class="box">Anthropic Claude</div><div class="box">deterministic stub</div></div></div>
+    </div>
+    <div>
+      <div class="layer side">
+        <div class="lh">Observability sidecar</div>
+        <p style="font-size:13.5px;margin:6px 0 10px">Wraps every agent &amp; LLM call:</p>
+        <div class="boxes">
+          <div class="box side">Per-interaction capture</div>
+          <div class="box side">OpenTelemetry / OpenInference</div>
+          <div class="box side">→ Arize Phoenix (:6006)</div>
+        </div>
+      </div>
+      <div style="height:14px"></div>
+      <div class="panel">
+        <h3>Design principles</h3>
+        <ul style="margin:0;padding-left:18px;font-size:13.5px">
+          <li>Agents written <b>once</b>, run local or on band.ai</li>
+          <li>Graceful fallback everywhere (no key, no Ollama, no Phoenix → still runs)</li>
+          <li>Provider-agnostic LLM (local-first with Ollama)</li>
+          <li>Everything typed, audited, and traceable</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= MARTECH ================= -->
+<section id="martech" class="wrap reveal">
+  <div class="eyebrow">Why it matters for martech</div>
+  <h2>From campaign idea to compliant, multi-channel content</h2>
+  <div class="grid g3">
+    <div class="panel"><div class="stat">10×</div><h3 style="margin-top:8px">Throughput</h3>
+      <p style="font-size:13.5px" class="muted">Spin up dozens of campaigns; the mesh handles strategy→copy→review→channels in parallel.</p></div>
+    <div class="panel"><div class="stat">0</div><h3 style="margin-top:8px">Untraceable approvals</h3>
+      <p style="font-size:13.5px" class="muted">Every brand/legal/claims decision is captured with who, what, and why.</p></div>
+    <div class="panel"><div class="stat">100%</div><h3 style="margin-top:8px">Local &amp; private</h3>
+      <p style="font-size:13.5px" class="muted">Runs on Ollama — no copy, claim, or customer data leaves your machine.</p></div>
+  </div>
+  <div class="grid g3" style="margin-top:18px">
+    <div class="panel"><h3>Built-in compliance</h3><p style="font-size:13.5px" class="muted">Brand voice, advertising law, claim substantiation &amp; required disclosures enforced before publish — disclosures auto-attached per channel.</p></div>
+    <div class="panel"><h3>Channel-native output</h3><p style="font-size:13.5px" class="muted">Email, X/Twitter, LinkedIn, Instagram, blog, push — each adapted to its limits, with over-limit assets flagged.</p></div>
+    <div class="panel"><h3>Humans where it counts</h3><p style="font-size:13.5px" class="muted">Strategists and approvers stay in control at the gates, freed from the mechanical hand-offs.</p></div>
+  </div>
+</section>
+
+<!-- ================= RUN ================= -->
+<section id="run" class="wrap reveal">
+  <div class="eyebrow">Run it / demo script</div>
+  <h2>Five commands for the recording</h2>
+  <div class="two">
+    <div>
+      <pre><span class="c"># 1 · install (creates venv, installs package)</span>
+make install
+
+<span class="c"># 2 · local LLM</span>
+ollama pull llama3.1:8b
+
+<span class="c"># 3 · full campaign in the terminal</span>
+make demo
+
+<span class="c"># 4 · the live dashboard (click-to-inspect)</span>
+marketing-band serve --trace</pre>
+    </div>
+    <div>
+      <pre><span class="c"># 5 · observability with Phoenix</span>
+make install-phoenix
+make phoenix            <span class="c"># UI at :6006</span>
+make trace-demo         <span class="c"># run with tracing on</span>
+
+<span class="c"># then open Phoenix → project</span>
+<span class="g">"marketing-band"</span>  <span class="c"># CHAIN→AGENT→LLM</span></pre>
+      <p class="muted" style="font-size:12.5px;margin-top:12px">Tip for the recording: in Phoenix, pick the
+      <b>marketing-band</b> project (top-left selector) — traces don't go to <i>default</i>.</p>
+    </div>
+  </div>
+</section>
+
+<footer class="wrap">
+  marketing-band · multi-agent marketing content pipeline on band.ai with Arize Phoenix observability.
+  Styling inspired by the warm, editorial aesthetic of html-effectiveness. Built for a capabilities walkthrough.
+</footer>
+
+<script>
+/* ---------- scroll reveal ---------- */
+const io = new IntersectionObserver((es)=>es.forEach(e=>{ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target);} }), {threshold:.12});
+document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+
+/* ---------- nav active state ---------- */
+const links = [...document.querySelectorAll('nav a')];
+const secs = links.map(a=>document.querySelector(a.getAttribute('href')));
+const navIo = new IntersectionObserver((es)=>es.forEach(e=>{
+  if(e.isIntersecting){ const id='#'+e.target.id; links.forEach(a=>a.classList.toggle('active', a.getAttribute('href')===id)); }
+}), {rootMargin:'-45% 0px -50% 0px'});
+secs.forEach(s=>s&&navIo.observe(s));
+
+/* ---------- pipeline stepper ---------- */
+const STEPS = [
+  {n:0, t:"Brief intake", b:"A marketer drops an idea / intent / brief into the band room — product, audience, goals, target channels.", tag:["clay","band.ai room"]},
+  {n:1, t:"Strategy · @strategist", b:"The Strategy Lead reads the brand guidelines from shared memory and produces audience, positioning, key messages, tone, and success metrics.", tag:["olive","shared memory"]},
+  {n:2, t:"Human gate · approve strategy", b:"The workflow pauses for a human to approve the strategic direction before any copy is written.", tag:["sky","human-in-the-loop"]},
+  {n:3, t:"Generate · @copywriter", b:"The Copywriter drafts channel-neutral master copy from the approved strategy (and, on later passes, the reviewers' feedback).", tag:["olive","cross-framework agent"]},
+  {n:4, t:"Review · brand · legal · claims", b:"Three specialist gates review the draft concurrently. Each returns a structured verdict; HIGH/CRITICAL issues are blocking.", tag:["clay","governance + parallel agents"]},
+  {n:5, t:"Rework loop ↩", b:"Blocking issues route structured feedback back to the copywriter. Regenerate → re-review, up to MB_MAX_REVISIONS, then escalate to a human override.", tag:["clay","rework loops"]},
+  {n:6, t:"Channel adaptation · @channel_publisher", b:"Approved copy is adapted to each channel's norms and limits, with required disclosures auto-attached.", tag:["olive","channel-native output"]},
+  {n:7, t:"Human gate · final approval", b:"A human approves the actual per-channel assets before anything ships.", tag:["sky","human-in-the-loop"]},
+  {n:8, t:"Publish", b:"Channel-ready deliverables are produced and persisted alongside a full audit trail and Phoenix traces.", tag:["clay","audit + delivery"]},
+];
+let cur = 0, timer = null;
+const nodes = [...document.querySelectorAll('#flow .node')];
+const capT = document.getElementById('capTitle');
+const capB = document.getElementById('capBody');
+const capG = document.getElementById('capTag');
+const cnt  = document.getElementById('stepCount');
+const reworkRow = document.getElementById('reworkRow');
+
+function render(){
+  nodes.forEach((el,i)=>{ el.classList.toggle('active', i===cur); el.classList.toggle('done', i<cur); });
+  const s = STEPS[cur];
+  capT.textContent = s.t;
+  capB.textContent = s.b;
+  capG.innerHTML = `<span class="tag ${s.tag[0]}">${s.tag[1]}</span>`;
+  cnt.textContent = `step ${cur+1} / ${STEPS.length}`;
+  reworkRow.classList.toggle('lit', cur===4 || cur===5);
+}
+function go(d){ cur = Math.max(0, Math.min(STEPS.length-1, cur+d)); render(); }
+document.getElementById('nextBtn').onclick = ()=>{ stop(); go(1); };
+document.getElementById('prevBtn').onclick = ()=>{ stop(); go(-1); };
+nodes.forEach((el,i)=> el.onclick = ()=>{ stop(); cur=i; render(); });
+const playBtn = document.getElementById('playBtn');
+function stop(){ if(timer){ clearInterval(timer); timer=null; playBtn.textContent='▶ Auto-play'; } }
+playBtn.onclick = ()=>{
+  if(timer){ stop(); return; }
+  playBtn.textContent='⏸ Pause';
+  timer = setInterval(()=>{ if(cur>=STEPS.length-1){ cur=0; } else { cur++; } render(); }, 1700);
+};
+render();
+
+/* ---------- mini inspector ---------- */
+const DETAILS = {
+  req: {
+    intent:"review_legal",
+    payload:{ subject:"Venture X", draft:{ revision:0, headline:"Unlock Global Travel Experiences",
+      body:"Earn unlimited rewards and guaranteed 5% back on every purchase, forever.",
+      call_to_action:"Apply now" } }
+  },
+  rep: {
+    intent:"review_legal",
+    payload:{ verdict:{ status:"changes_requested", score:0.4,
+      summary:"Unqualified performance guarantee creates legal exposure.",
+      issues:[{ severity:"high", category:"misleading_advertising",
+        description:"'guaranteed 5% back ... forever' is an unqualified guarantee.",
+        recommendation:"Remove the guarantee or add substantiation + qualifiers." }] } },
+    llm_calls:[{ model:"llama3.1:8b", latency_ms:2143,
+      system:"You are marketing legal counsel. Review against compliance rules for misleading claims, unqualified guarantees, IP, privacy...",
+      user:"INTENT: review_legal\nREVISION: 0\nCONTENT: Earn unlimited rewards and guaranteed 5% back ... forever.\nRULES: Avoid unqualified absolute guarantees...",
+      output:{ status:"changes_requested", issues:[{severity:"high", category:"misleading_advertising"}] } }]
+  }
+};
+function esc(s){ return (s==null?'':String(s)).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+function pretty(o){ try{ return esc(JSON.stringify(o,null,2)); }catch{ return esc(o); } }
+function detailHtml(d){
+  let h = `<div style="margin-bottom:6px"><b>intent</b> ${esc(d.intent)}</div>`;
+  h += `<div><b>payload</b><pre>${pretty(d.payload)}</pre></div>`;
+  (d.llm_calls||[]).forEach((c,i)=>{
+    h += `<div class="llm"><div class="lmeta">LLM #${i+1} · ${esc(c.model)} · ${c.latency_ms} ms</div>
+      <details><summary>system prompt</summary><pre>${esc(c.system)}</pre></details>
+      <details><summary>user prompt</summary><pre>${esc(c.user)}</pre></details>
+      <details open><summary>model output</summary><pre>${pretty(c.output)}</pre></details></div>`;
+  });
+  return h;
+}
+document.querySelectorAll('#miniFeed .msg[data-ix]').forEach(div=>{
+  div.onclick = ()=>{
+    const nx = div.nextElementSibling;
+    if(nx && nx.classList.contains('detail')){ nx.remove(); return; }
+    const box = document.createElement('div');
+    box.className='detail';
+    box.innerHTML = detailHtml(DETAILS[div.dataset.ix]);
+    div.after(box);
+  };
+});
+</script>
+</body>
+</html>

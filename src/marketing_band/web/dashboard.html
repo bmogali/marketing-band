@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>marketing-band · band.ai</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --border:#30363d; --fg:#e6edf3;
+          --muted:#8b949e; --accent:#7c5cff; --green:#3fb950; --red:#f85149;
+          --yellow:#d29922; --blue:#58a6ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;
+         background:var(--bg); color:var(--fg); }
+  header { padding:16px 24px; border-bottom:1px solid var(--border);
+           display:flex; align-items:center; gap:12px; }
+  header h1 { font-size:18px; margin:0; }
+  .tag { background:var(--accent); color:#fff; border-radius:4px; padding:1px 8px;
+         font-size:11px; }
+  .wrap { display:grid; grid-template-columns:320px 1fr 300px; gap:16px;
+          padding:16px 24px; height:calc(100vh - 110px); }
+  .panel { background:var(--panel); border:1px solid var(--border);
+           border-radius:8px; padding:14px; overflow:auto; }
+  .panel h2 { font-size:12px; text-transform:uppercase; letter-spacing:.05em;
+              color:var(--muted); margin:0 0 10px; }
+  input, textarea, button, select { font:inherit; }
+  textarea, input { width:100%; background:#0d1117; color:var(--fg);
+    border:1px solid var(--border); border-radius:6px; padding:8px; margin-bottom:8px; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:6px;
+           padding:8px 14px; cursor:pointer; }
+  button.ghost { background:transparent; border:1px solid var(--border);
+                 color:var(--fg); }
+  button.ok { background:var(--green); } button.no { background:var(--red); }
+  .feed { font-family:ui-monospace,Menlo,monospace; font-size:12.5px; }
+  .msg { padding:6px 8px; border-left:2px solid var(--border); margin-bottom:6px;
+         cursor:pointer; border-radius:0 4px 4px 0; }
+  .msg:hover { background:#1c2230; }
+  .msg.open { background:#1c2230; }
+  .msg .who { color:var(--blue); font-weight:600; }
+  .msg .peek { float:right; color:var(--muted); font-size:11px; }
+  .kind-system { border-color:var(--muted); color:var(--muted); }
+  .kind-human { border-color:var(--yellow); }
+  .kind-request { border-color:var(--accent); }
+  .kind-reply { border-color:var(--green); }
+  .detail { background:#0d1117; border:1px dashed var(--border); border-radius:6px;
+            padding:10px; margin:0 0 8px 12px; font-size:12px; }
+  .detail .drow { margin-bottom:6px; } .detail b { color:var(--accent); }
+  .detail pre { white-space:pre-wrap; word-break:break-word; margin:4px 0;
+                color:var(--fg); max-height:280px; overflow:auto;
+                background:#11161f; padding:6px; border-radius:4px; }
+  .detail summary { cursor:pointer; color:var(--blue); margin-top:4px; }
+  .llm { border-left:2px solid var(--green); padding:2px 8px; margin:6px 0; }
+  .lmeta { color:var(--muted); font-family:ui-monospace,monospace; }
+  .stages { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  .chip { font-size:11px; padding:3px 8px; border-radius:10px;
+          border:1px solid var(--border); color:var(--muted); }
+  .chip.active { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .chip.done { color:var(--green); border-color:var(--green); }
+  .agent { padding:6px 0; border-bottom:1px solid var(--border); }
+  .agent b { color:var(--fg); } .agent small { color:var(--muted); }
+  .gate { background:#21262d; border:1px solid var(--yellow); border-radius:8px;
+          padding:10px; margin-bottom:10px; }
+  .deliv { background:#0d1117; border:1px solid var(--border); border-radius:6px;
+           padding:8px; margin-bottom:8px; white-space:pre-wrap; }
+  .deliv h4 { margin:0 0 4px; color:var(--accent); }
+  .muted { color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>marketing-band</h1><span class="tag">band.ai mesh</span>
+  <span class="muted" id="status"></span>
+</header>
+<div class="wrap">
+  <!-- LEFT: brief + agents -->
+  <div class="panel">
+    <h2>New campaign brief</h2>
+    <textarea id="intent" rows="3" placeholder="Idea / intent / brief…">Launch our new AI analytics assistant for busy product teams</textarea>
+    <input id="product" placeholder="Product name" value="InsightFlow" />
+    <input id="audience" placeholder="Audience" value="product teams" />
+    <input id="channels" placeholder="channels" value="email,twitter,linkedin,instagram" />
+    <button onclick="launch()">Launch campaign 🚀</button>
+    <h2 style="margin-top:18px">Expert agent mesh</h2>
+    <div id="agents"></div>
+  </div>
+
+  <!-- CENTER: live room feed -->
+  <div class="panel">
+    <h2>Room feed (live)</h2>
+    <div class="stages" id="stages"></div>
+    <div class="feed" id="feed"></div>
+  </div>
+
+  <!-- RIGHT: human gates + deliverables -->
+  <div class="panel">
+    <h2>Human gates</h2>
+    <div id="gates"><span class="muted">No pending decisions.</span></div>
+    <h2 style="margin-top:18px">Deliverables</h2>
+    <div id="deliverables"><span class="muted">Pending…</span></div>
+  </div>
+</div>
+<script>
+const STAGES = ["intake","strategy","generation","brand_review","legal_review",
+  "claims_review","channel_adaptation","human_approval","published"];
+let campaignId = null, ws = null, seenStages = new Set(), pollTimer = null;
+
+async function loadAgents() {
+  const r = await fetch('/api/agents'); const a = await r.json();
+  document.getElementById('agents').innerHTML = a.map(x =>
+    `<div class="agent"><b>@${x.key}</b> <small>· ${x.framework}</small><br>
+     <small>${x.description}</small></div>`).join('');
+}
+function renderStages(active) {
+  document.getElementById('stages').innerHTML = STAGES.map(s => {
+    let cls = 'chip';
+    if (s === active) cls += ' active';
+    else if (seenStages.has(s)) cls += ' done';
+    return `<span class="${cls}">${s}</span>`;
+  }).join('');
+}
+function esc(s) {
+  return (s == null ? '' : String(s)).replace(/[&<>]/g,
+    c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+}
+function pretty(o) { try { return esc(JSON.stringify(o, null, 2)); } catch { return esc(o); } }
+
+function detailHtml(d) {
+  let h = '';
+  if (d.intent) h += `<div class="drow"><b>intent</b> ${esc(d.intent)}</div>`;
+  if (d.payload && Object.keys(d.payload).length)
+    h += `<div class="drow"><b>payload</b><pre>${pretty(d.payload)}</pre></div>`;
+  const calls = d.llm_calls || [];
+  if (calls.length) {
+    h += `<div class="drow"><b>LLM calls (${calls.length})</b></div>`;
+    calls.forEach((c, i) => {
+      h += `<div class="llm"><div class="lmeta">#${i+1} · ${esc(c.model)} · ${c.latency_ms} ms</div>
+        <details><summary>system prompt</summary><pre>${esc(c.system)}</pre></details>
+        <details><summary>user prompt</summary><pre>${esc(c.user)}</pre></details>
+        <details open><summary>model output</summary><pre>${pretty(c.output)}</pre></details></div>`;
+    });
+  }
+  return h || '<span class="muted">No structured detail for this message.</span>';
+}
+function toggleDetail(div, d) {
+  const next = div.nextElementSibling;
+  if (next && next.classList.contains('detail')) {
+    next.remove(); div.classList.remove('open'); return;
+  }
+  const box = document.createElement('div');
+  box.className = 'detail';
+  box.innerHTML = detailHtml(d);
+  div.after(box); div.classList.add('open');
+}
+function addMsg(e) {
+  const d = e.data;
+  const feed = document.getElementById('feed');
+  const div = document.createElement('div');
+  div.className = 'msg kind-' + (d.kind || 'system');
+  const hasDetail = (d.payload && Object.keys(d.payload).length) ||
+                    (d.llm_calls && d.llm_calls.length);
+  const peek = hasDetail ? '<span class="peek">🔍 click to inspect</span>' : '';
+  const line = d.feed ? d.feed.replace(/^(\[[^\]]+\] )(\S+)/, '$1<span class="who">$2</span>')
+                      : esc(d.content || '');
+  div.innerHTML = peek + line;
+  div.onclick = () => toggleDetail(div, d);
+  feed.appendChild(div); feed.scrollTop = feed.scrollHeight;
+}
+function handleEvent(e) {
+  if (e.type === 'message') addMsg(e);
+  else if (e.type === 'stage') {
+    const s = e.data.stage;
+    if (s) { renderStages(s); seenStages.add(s); }
+    if (e.data.event === 'campaign_complete') { setStatus('done: ' + e.data.status); refresh(); }
+  }
+  else if (e.type === 'decision_required') showGate(e.data);
+  else if (e.type === 'decision') {
+    document.getElementById('gates').innerHTML = '<span class="muted">No pending decisions.</span>';
+  }
+}
+function showGate(g) {
+  document.getElementById('gates').innerHTML =
+    `<div class="gate"><b>${g.gate}</b><br>${g.prompt}<br><br>
+      <button class="ok" onclick="decide('${g.gate}','approve')">Approve</button>
+      <button class="no" onclick="decide('${g.gate}','reject')">Reject</button>
+     </div>`;
+}
+async function decide(gate, decision) {
+  await fetch(`/api/campaigns/${campaignId}/decide`, {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({gate, decision})});
+}
+function setStatus(s){ document.getElementById('status').textContent = '· ' + s; }
+async function launch() {
+  seenStages = new Set();
+  document.getElementById('feed').innerHTML = '';
+  document.getElementById('deliverables').innerHTML = '<span class="muted">Working…</span>';
+  const body = {
+    intent: document.getElementById('intent').value,
+    product: document.getElementById('product').value,
+    audience: document.getElementById('audience').value,
+    channels: document.getElementById('channels').value.split(',').map(s=>s.trim()).filter(Boolean),
+  };
+  const r = await fetch('/api/campaigns', {method:'POST',
+    headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  const j = await r.json(); campaignId = j.campaign_id; setStatus('running ' + campaignId);
+  connect();
+}
+function connect() {
+  if (ws) ws.close();
+  ws = new WebSocket(`ws://${location.host}/ws/${campaignId}`);
+  ws.onmessage = (m) => handleEvent(JSON.parse(m.data));
+  ws.onclose = () => {};
+}
+async function refresh() {
+  const r = await fetch(`/api/campaigns/${campaignId}`); const j = await r.json();
+  const d = j.state.deliverable;
+  if (!d) return;
+  document.getElementById('deliverables').innerHTML = d.channels.map(c =>
+    `<div class="deliv"><h4>${c.channel} · ${c.character_count} chars${c.within_limit?'':' ⚠ OVER'}</h4>`
+    + (c.headline?`<b>${c.headline}</b>\n`:'') + c.body
+    + (c.call_to_action?`\n\n→ ${c.call_to_action}`:'')
+    + (c.hashtags && c.hashtags.length?`\n${c.hashtags.join(' ')}`:'')
+    + (c.disclosures && c.disclosures.length?`\n\n— ${c.disclosures.join(' ')}`:'')
+    + `</div>`).join('');
+}
+loadAgents(); renderStages('');
+</script>
+</body>
+</html>
